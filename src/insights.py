@@ -60,6 +60,23 @@ def top_activities(df: pd.DataFrame, n:int=10) -> pd.DataFrame:
     
     return top_counts
 
+def case_duration_stats(df: pd.DataFrame) -> dict:
+    """
+    Return statistics in days about the case durations.
+    """
+    times = df.groupby(PM_COLS["case_id"])[PM_COLS["timestamp"]].agg(["min", "max"])
+    durations = (times["max"]-times["min"]).dt.total_seconds() / 86400
+    stats = durations.describe(percentiles=[0.5, 0.9])
+
+    result = {
+    "n_cases": int(stats["count"]),
+    "median_days": round(float(stats["50%"]), 2),
+    "mean_days": round(float(stats["mean"]), 2),
+    "p90_days": round(float(stats["90%"]), 2),
+    "max_days": round(float(stats["max"]), 2)
+    }
+    return result
+
 df = load_data("data/BPI Challenge 2017.xes.gz")
-top = top_activities(df, 5)
-print(top)
+print(top_activities(df, 5))
+print(case_duration_stats(df))
