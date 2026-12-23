@@ -29,6 +29,8 @@ PM_COLS = {
     "timestamp": "time:timestamp"
 }
 
+CALL_ACTIVITIES = ["W_Call incomplete files", 'W_Call after offers']
+
 def load_data(path: str) -> pd.DataFrame:
     df = pm.read_xes(path)
     if not isinstance(df, pd.DataFrame):
@@ -66,17 +68,45 @@ def case_duration_stats(df: pd.DataFrame) -> dict:
     """
     times = df.groupby(PM_COLS["case_id"])[PM_COLS["timestamp"]].agg(["min", "max"])
     durations = (times["max"]-times["min"]).dt.total_seconds() / 86400
-    stats = durations.describe(percentiles=[0.5, 0.9])
+    desc = durations.describe(percentiles=[0.5, 0.9])
 
     result = {
-    "n_cases": int(stats["count"]),
-    "median_days": round(float(stats["50%"]), 2),
-    "mean_days": round(float(stats["mean"]), 2),
-    "p90_days": round(float(stats["90%"]), 2),
-    "max_days": round(float(stats["max"]), 2)
+    "n_cases": int(desc["count"]),
+    "median_days": round(float(desc["50%"]), 2),
+    "mean_days": round(float(desc["mean"]), 2),
+    "p90_days": round(float(desc["90%"]), 2),
+    "max_days": round(float(desc["max"]), 2)
+    }
+    return result
+
+def calls_stats(df: pd.DataFrame) -> dict:
+    """
+    Return total cases, share of cases with at least one call, calls per case,
+    counting cases with zero calls
+    """
+    all_cases = df[PM_COLS["case_id"]].unique()
+    n_calls_in_cases = df[df[PM_COLS["activity_name"]].isin(CALL_ACTIVITIES)
+       ].groupby(PM_COLS["case_id"]).size().rename("n_calls")
+    # Cases with 0 calls were lost, so we use reindex to add them again.
+    n_calls_in_cases = n_calls_in_cases.reindex(all_cases, fill_value=0)
+
+    n_cases = len(n_calls_in_cases)
+    mask = n_calls_in_cases > 0
+    pct_cases_with_call = mask.mean() * 100
+
+    calls_desc = n_calls_in_cases.describe(percentiles=[0.5, 0.9])
+
+    result = {
+    "n_cases": n_cases,
+    "pct_cases_with_call": round(float(pct_cases_with_call), 2),
+    "median_calls": round(float(calls_desc["50%"]), 2),
+    "mean_calls": round(float(calls_desc["mean"]), 2),
+    "p90_calls": round(float(calls_desc["90%"]), 2),
+    "max_calls": int(calls_desc["max"])
     }
     return result
 
 df = load_data("data/BPI Challenge 2017.xes.gz")
 print(top_activities(df, 5))
 print(case_duration_stats(df))
+print(calls_stats(df))
