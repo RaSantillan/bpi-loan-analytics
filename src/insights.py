@@ -26,10 +26,14 @@ DF_STRUCTURE = {
 PM_COLS = {
     "case_id": "case:concept:name",
     "activity_name": "concept:name",
-    "timestamp": "time:timestamp"
+    "timestamp": "time:timestamp",
+    "transition": "lifecycle:transition"
 }
 
-CALL_ACTIVITIES = ["W_Call incomplete files", 'W_Call after offers']
+CALL_ACTIVITIES = ["W_Call incomplete files", "W_Call after offers"]
+
+# Each start/resume = one call attempt
+CALL_TRANSITIONS = ["start", "resume"]
 
 def load_data(path: str) -> pd.DataFrame:
     df = pm.read_xes(path)
@@ -45,7 +49,7 @@ def load_data(path: str) -> pd.DataFrame:
     for col in ts_cols:
         df[col] = pd.to_datetime(df[col], utc=True, errors="raise")
 
-    df = df.sort_values(["case:concept:name", "time:timestamp"])
+    df = df.sort_values([PM_COLS["case_id"], PM_COLS["timestamp"]])
     df = df.reset_index(drop=True)
     return df
 
@@ -85,7 +89,10 @@ def calls_stats(df: pd.DataFrame) -> dict:
     counting cases with zero calls
     """
     all_cases = df[PM_COLS["case_id"]].unique()
-    n_calls_in_cases = df[df[PM_COLS["activity_name"]].isin(CALL_ACTIVITIES)
+    n_calls_in_cases = df[
+        (df[PM_COLS["activity_name"]].isin(CALL_ACTIVITIES))
+        &
+        (df[PM_COLS["transition"]].isin(CALL_TRANSITIONS))
        ].groupby(PM_COLS["case_id"]).size().rename("n_calls")
     # Cases with 0 calls were lost, so we use reindex to add them again.
     n_calls_in_cases = n_calls_in_cases.reindex(all_cases, fill_value=0)
@@ -106,7 +113,8 @@ def calls_stats(df: pd.DataFrame) -> dict:
     }
     return result
 
-df = load_data("data/BPI Challenge 2017.xes.gz")
-print(top_activities(df, 5))
-print(case_duration_stats(df))
-print(calls_stats(df))
+if __name__ == "__main__":
+    df = load_data("data/BPI Challenge 2017.xes.gz")
+    print(top_activities(df, 5))
+    print(case_duration_stats(df))
+    print(calls_stats(df))
